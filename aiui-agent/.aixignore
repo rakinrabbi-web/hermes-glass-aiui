@@ -1,0 +1,5 @@
+/README.md
+/assets/README.md
+.gitignore
+*.aix
+.aix/

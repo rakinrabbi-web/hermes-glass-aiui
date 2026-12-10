@@ -1,0 +1,55 @@
+{
+  "agentName": "Hermes Glass",
+  "agentDesc": "Your Hermes on your glasses: today at a glance, timely cards, look, find, read and ask.",
+  "pages": [
+    "pages/home/index",
+    "pages/card/index",
+    "pages/look/index",
+    "pages/find/index",
+    "pages/voice/index",
+    "pages/pair/index"
+  ],
+  "widgets": [
+    {
+      "path": "widgets/today/index",
+      "family": "1x2",
+      "placement": "persistent",
+      "displayName": "Hermes Today",
+      "description": "What is next, and what matters today."
+    },
+    {
+      "path": "widgets/next-up/index",
+      "family": "1x1",
+      "placement": "persistent",
+      "displayName": "Next up",
+      "description": "Countdown to your next event."
+    },
+    {
+      "path": "widgets/card-peek/index",
+      "family": "1x2",
+      "placement": "overlay",
+      "displayName": "Hermes card",
+      "description": "A short card from Hermes that closes itself."
+    }
+  ],
+  "agentWorkers": [
+    {
+      "name": "sync",
+      "script": "workers/sync.js",
+      "trigger": { "type": "open" },
+      "lifetime": "foreground"
+    }
+  ],
+  "permissions": [
+    "INTERNET",
+    "CAMERA",
+    "RECORD_AUDIO",
+    "GEOLOCATION"
+  ],
+  "window": {
+    "navigationBarTitleText": "Hermes",
+    "viewport": {
+      "width": "device-width"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "locale": "en-US",
+  "widgets": {
+    "widgets/today/index": {
+      "displayName": "Hermes Today",
+      "description": "What is next, and what matters today."
+    },
+    "widgets/next-up/index": {
+      "displayName": "Next up",
+      "description": "Countdown to your next event."
+    },
+    "widgets/card-peek/index": {
+      "displayName": "Hermes card",
+      "description": "A short card from Hermes that closes itself."
+    }
+  }
+}

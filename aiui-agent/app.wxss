@@ -1,0 +1,105 @@
+/* Hermes Glass design tokens: Rokid monochrome-green "instrument" language.
+   One hue (#40ff5e), luminance ladder, 1px lines, black = transparent. */
+.hg-page,
+.hg-widget {
+  --g-100: #40ff5e;
+  --g-72: rgba(64, 255, 94, 0.72);
+  --g-48: rgba(64, 255, 94, 0.48);
+  --g-24: rgba(64, 255, 94, 0.24);
+  --g-12: rgba(64, 255, 94, 0.12);
+  --g-06: rgba(64, 255, 94, 0.06);
+  --floor: #000000;
+  --sp-xs: 4px;
+  --sp-sm: 8px;
+  --sp-md: 12px;
+  --sp-lg: 16px;
+  --r-sm: 4px;
+  --r-md: 6px;
+}
+
+.hg-page {
+  width: 100%;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px;
+  box-sizing: border-box;
+  background-color: var(--floor);
+  color: var(--g-72);
+  font-family: sans-serif;
+}
+
+.hg-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--g-48);
+}
+
+.hg-display {
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.15;
+  color: var(--g-100);
+}
+
+.hg-body {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--g-72);
+}
+
+.hg-meta {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--g-48);
+}
+
+.hg-data {
+  font-family: monospace;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--g-100);
+}
+
+.hg-rule {
+  height: 1px;
+  background-color: var(--g-24);
+  margin: 8px 0;
+}
+
+.hg-chip {
+  min-height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--g-24);
+  border-radius: var(--r-sm);
+  font-size: 10px;
+  color: var(--g-48);
+  display: flex;
+  align-items: center;
+}
+
+.hg-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--g-48);
+  border-radius: var(--r-sm);
+  background-color: var(--floor);
+  color: var(--g-72);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.hg-btn:focus {
+  border-color: var(--g-100);
+  background-color: var(--g-12);
+  color: var(--g-100);
+}
+
+.hg-error {
+  border: 1px dashed var(--g-72);
+  border-radius: var(--r-sm);
+  background-color: var(--g-06);
+  padding: 8px;
+  font-size: 12px;
+  color: var(--g-72);
+}

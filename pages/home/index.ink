@@ -29,6 +29,8 @@ export default {
   onLoad() {
     if (!pairing().paired) {
       this.setData({ state: 'unpaired', note: errorLine('not-paired') });
+      // No tapping needed: go straight to pairing (it listens for the code by itself).
+      setTimeout(() => wx.redirectTo({ url: '/pages/pair/index' }), 400);
     }
   },
 

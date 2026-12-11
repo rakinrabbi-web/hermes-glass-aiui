@@ -15,7 +15,7 @@ import { bridge, savePairing, pairing } from '../../lib/bridge.js';
 import { scanCodes, cameraContext } from '../../lib/camera.js';
 import { listen } from '../../lib/listen.js';
 
-const VERSION = 'pair v3';
+const VERSION = 'pair v4';
 // Set per deployment in Studio only (kept out of the public repo). Empty = voice pairing off.
 const DEFAULT_BRIDGE = '';
 
@@ -67,6 +67,7 @@ export default {
   },
 
   onUnload() {
+    this.unloaded = true;
     this.stopListening();
     this.cameraCtx = null;
   },
@@ -79,10 +80,10 @@ export default {
     }
   },
 
-  listenForCode() {
-    if (!DEFAULT_BRIDGE || this.data.state === 'redeeming' || this.data.state === 'done') return;
+  listenForCode(keepHeard) {
+    if (!DEFAULT_BRIDGE || this.data.state === 'redeeming' || this.data.state === 'done' || this.unloaded) return;
     this.stopListening();
-    this.setData({ state: 'listening', heard: '', error: '' });
+    this.setData(keepHeard ? { state: 'listening', error: '' } : { state: 'listening', heard: '', error: '' });
     this.listener = listen({
       onText: (t) => {
         const d = digitsFrom(t);
@@ -97,11 +98,21 @@ export default {
         this.listener = null;
         const d = digitsFrom(t);
         if (d.length >= 6) return this.redeem({ url: DEFAULT_BRIDGE, code: d.slice(0, 6) });
-        this.setData({ state: 'error', error: d ? `Heard ${d}, need 6 digits. Swipe to say it again.` : 'No code heard. Swipe to say it again, or tap to scan.' });
+        // Hands-free: keep listening (no tap or remote needed).
+        this.tries = (this.tries || 0) + 1;
+        if (this.tries < 12) {
+          this.setData({ state: 'listening', heard: d ? `heard ${d} - say all 6` : '' });
+          setTimeout(() => this.listenForCode(true), 400);
+          return;
+        }
+        this.setData({ state: 'error', error: 'No code heard. Reopen Hermes Glass to try again.' });
       },
       onError: (m) => {
         this.listener = null;
-        this.setData({ state: 'error', error: 'Mic: ' + (m || 'error') + '. Tap to scan the QR.' });
+        this.micErrors = (this.micErrors || 0) + 1;
+        if (this.micErrors < 4) { setTimeout(() => this.listenForCode(true), 1500); return; }
+        // Mic unavailable: fall back to scanning the QR automatically.
+        this.scan();
       },
     }, { pauseMs: 2500 });
   },
@@ -141,7 +152,8 @@ export default {
     this.setData({ state: 'redeeming', error: '' });
     const res = await bridge.pair(target.url, target.code);
     if (!res.ok || !res.data || !res.data.token) {
-      this.setData({ state: 'error', error: res.status === 403 ? `Code ${target.code} expired or wrong. Ask Hermes for a new one.` : 'Bridge unreachable. Is Tailscale on the phone?' });
+      this.setData({ state: 'error', error: res.status === 403 ? `Code ${target.code} expired or wrong. Ask Hermes for a new one, then say it.` : 'Bridge unreachable. Is Tailscale on the phone?' });
+      if (DEFAULT_BRIDGE) setTimeout(() => { this.tries = 0; this.listenForCode(); }, 4000);
       return;
     }
     savePairing(target.url, res.data.token);
@@ -158,7 +170,7 @@ export default {
       <camera class="cam"></camera>
       <text class="hg-body" ink:if="{{state === 'listening'}}">Say the 6-digit code</text>
       <text class="hg-display" ink:if="{{state === 'listening' && heard}}">{{heard}}</text>
-      <text class="hg-meta" ink:if="{{state === 'listening'}}">or look at the QR and tap</text>
+      <text class="hg-meta" ink:if="{{state === 'listening'}}">just say it - no tapping needed</text>
       <text class="hg-body" ink:if="{{state === 'scan'}}">Look at the QR, then tap.</text>
       <text class="hg-meta" ink:if="{{(state === 'scan' || state === 'listening') && already}}">Already paired. Pairing again replaces it.</text>
       <text class="hg-meta" ink:if="{{state === 'decoding'}}">Reading QR… (up to 20 s)</text>

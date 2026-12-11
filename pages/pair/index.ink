@@ -11,7 +11,7 @@
 // QR payload: {"hg":1,"u":"http://hermes-host.example:8650","c":"123456"}
 import wx from 'wx';
 import { bridge, savePairing, pairing } from '../../lib/bridge.js';
-import { scanCodes } from '../../lib/camera.js';
+import { scanCodes, cameraContext } from '../../lib/camera.js';
 
 function parsePayload(text) {
   try {
@@ -34,6 +34,9 @@ export default {
 
   onLoad() {
     this.setData({ already: pairing().paired });
+    // Start the camera as soon as the page opens (as hermes-bot does); creating it inside the tap
+    // handler left takePhoto() hanging on "Reading code".
+    try { cameraContext(this); } catch (e) { /* retried on tap */ }
   },
 
   onUnload() {
@@ -52,9 +55,14 @@ export default {
     this.setData({ state: 'decoding', error: '' });
     let codes = [];
     try {
-      codes = await scanCodes(this);
+      codes = await Promise.race([
+        scanCodes(this),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 20000)),
+      ]);
     } catch (e) {
-      this.setData({ state: 'error', error: 'Could not read the camera. Tap to retry.' });
+      this.cameraCtx = null;
+      try { cameraContext(this); } catch (e2) { /* ignore */ }
+      this.setData({ state: 'error', error: e && e.message === 'timeout' ? 'Camera timed out. Tap to retry.' : 'Could not read the camera. Tap to retry.' });
       return;
     }
     const target = codes.map(parsePayload).find(Boolean);

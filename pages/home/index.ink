@@ -12,6 +12,8 @@ import { reportPlaceOnce } from '../../lib/place.js';
 
 const REFRESH_MS = 60 * 1000;
 const ACTIONS = ['goAsk', 'goLook', 'goFind', 'goCards'];
+// Close the app after this long without input so the display can sleep (Today stays in the widgets).
+const IDLE_EXIT_MS = 30 * 1000;
 
 export default {
   data: {
@@ -41,9 +43,21 @@ export default {
     this.refresh();
     reportPlaceOnce();
     if (!this.timer) this.timer = setInterval(() => this.refresh(), REFRESH_MS);
+    this.poke();
+  },
+
+  poke() {
+    if (this.idle) clearTimeout(this.idle);
+    this.idle = setTimeout(() => {
+      try { wx.exitMiniProgram(); } catch (e) { /* host may not support it */ }
+    }, IDLE_EXIT_MS);
   },
 
   onHide() {
+    if (this.idle) {
+      clearTimeout(this.idle);
+      this.idle = null;
+    }
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
@@ -86,6 +100,7 @@ export default {
   // Temple touchpad and ring arrive as key events; <button> focus isn't reachable by them,
   // so the home screen keeps its own selection (pattern from hermes-bot's menus).
   onKeyDown(event) {
+    this.poke();
     if (this.data.state === 'unpaired') {
       if (event.code === 'Enter') this.goPair();
       return;
@@ -160,7 +175,7 @@ export default {
         <button class="{{sel === 2 ? 'hg-btn on' : 'hg-btn'}}" bindtap="goFind">FIND</button>
         <button class="{{sel === 3 ? 'hg-btn on' : 'hg-btn'}}" bindtap="goCards">CARDS {{cardCount}}</button>
       </view>
-      <text class="hg-meta">swipe to choose · tap to open · v1.0.8</text>
+      <text class="hg-meta">swipe to choose · tap to open · closes after 30 s · v1.0.8</text>
     </view>
   </view>
 </page>

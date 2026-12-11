@@ -1,17 +1,39 @@
 <script def>
 {
   "navigationBarTitleText": "Pair",
-  "description": "Pairs these glasses with the owner's Hermes bridge by scanning the setup QR shown by `python3 -m hermes_glass pair` on the Hermes host."
+  "description": "Pairs these glasses with the owner's Hermes bridge: say the 6-digit code, or look at the setup QR and tap."
 }
 </script>
 
 <script setup>
-// QR pairing, after flaibot/rokid-glasses-bots (MIT) - with one change: the QR carries a one-time
-// 6-digit code (5 min TTL), not a long-lived key. The glasses redeem it for a scoped device token.
-// QR payload: {"hg":1,"u":"http://hermes-host.example:8650","c":"123456"}
+// Pairing. Both paths redeem a one-time 6-digit code (5 min TTL) for a scoped device token.
+//  1. Voice (starts on open when DEFAULT_BRIDGE is set): say the 6 digits.
+//  2. QR (tap): look at {"hg":1,"u":"<bridge url>","c":"123456"} and tap. On-glasses WebP decode
+//     can be slow, so it has a timeout.
 import wx from 'wx';
 import { bridge, savePairing, pairing } from '../../lib/bridge.js';
 import { scanCodes, cameraContext } from '../../lib/camera.js';
+import { listen } from '../../lib/listen.js';
+
+const VERSION = 'pair v3';
+// Set per deployment in Studio only (kept out of the public repo). Empty = voice pairing off.
+const DEFAULT_BRIDGE = '';
+
+const WORDS = {
+  zero: '0', oh: '0', o: '0', one: '1', won: '1', two: '2', to: '2', too: '2', three: '3', tree: '3',
+  four: '4', for: '4', fore: '4', five: '5', six: '6', sex: '6', seven: '7', eight: '8', ate: '8',
+  nine: '9', nein: '9',
+};
+
+function digitsFrom(text) {
+  let out = '';
+  for (const tok of String(text || '').toLowerCase().split(/[^a-z0-9]+/)) {
+    if (!tok) continue;
+    if (/^\d+$/.test(tok)) out += tok;
+    else if (WORDS[tok]) out += WORDS[tok];
+  }
+  return out;
+}
 
 function parsePayload(text) {
   try {
@@ -25,26 +47,69 @@ function parsePayload(text) {
   return null;
 }
 
+function withTimeout(promise, ms) {
+  return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+}
+
 export default {
   data: {
-    state: 'scan', // scan | decoding | redeeming | done | error
+    state: 'scan', // scan | listening | decoding | redeeming | done | error
     error: '',
+    heard: '',
     already: false,
+    version: VERSION,
   },
 
   onLoad() {
     this.setData({ already: pairing().paired });
-    // Start the camera as soon as the page opens (as hermes-bot does); creating it inside the tap
-    // handler left takePhoto() hanging on "Reading code".
     try { cameraContext(this); } catch (e) { /* retried on tap */ }
+    if (DEFAULT_BRIDGE) setTimeout(() => this.listenForCode(), 600);
   },
 
   onUnload() {
+    this.stopListening();
     this.cameraCtx = null;
   },
 
+  stopListening() {
+    if (this.listener) {
+      const l = this.listener;
+      this.listener = null;
+      try { l.abort(); } catch (e) { /* ignore */ }
+    }
+  },
+
+  listenForCode() {
+    if (!DEFAULT_BRIDGE || this.data.state === 'redeeming' || this.data.state === 'done') return;
+    this.stopListening();
+    this.setData({ state: 'listening', heard: '', error: '' });
+    this.listener = listen({
+      onText: (t) => {
+        const d = digitsFrom(t);
+        this.setData({ heard: d });
+        if (d.length >= 6 && this.listener) {
+          this.stopListening();
+          this.redeem({ url: DEFAULT_BRIDGE, code: d.slice(0, 6) });
+        }
+      },
+      onDone: (t) => {
+        if (!this.listener) return;
+        this.listener = null;
+        const d = digitsFrom(t);
+        if (d.length >= 6) return this.redeem({ url: DEFAULT_BRIDGE, code: d.slice(0, 6) });
+        this.setData({ state: 'error', error: d ? `Heard ${d}, need 6 digits. Swipe to say it again.` : 'No code heard. Swipe to say it again, or tap to scan.' });
+      },
+      onError: (m) => {
+        this.listener = null;
+        this.setData({ state: 'error', error: 'Mic: ' + (m || 'error') + '. Tap to scan the QR.' });
+      },
+    }, { pauseMs: 2500 });
+  },
+
   onKeyDown(event) {
-    if (event.code === 'Enter' && (this.data.state === 'scan' || this.data.state === 'error')) this.scan();
+    const s = this.data.state;
+    if (event.code === 'Enter' && (s === 'scan' || s === 'error' || s === 'listening')) this.scan();
+    else if ((event.code === 'ArrowUp' || event.code === 'ArrowDown') && (s === 'scan' || s === 'error')) this.listenForCode();
   },
 
   onKeyUp(event) {
@@ -52,17 +117,16 @@ export default {
   },
 
   async scan() {
+    this.stopListening();
     this.setData({ state: 'decoding', error: '' });
     let codes = [];
     try {
-      codes = await Promise.race([
-        scanCodes(this),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 20000)),
-      ]);
+      codes = await withTimeout(scanCodes(this), 20000);
     } catch (e) {
       this.cameraCtx = null;
       try { cameraContext(this); } catch (e2) { /* ignore */ }
-      this.setData({ state: 'error', error: e && e.message === 'timeout' ? 'Camera timed out. Tap to retry.' : 'Could not read the camera. Tap to retry.' });
+      const why = e && e.message === 'timeout' ? 'Camera timed out.' : 'Camera error (' + ((e && e.message) || '?') + ').';
+      this.setData({ state: 'error', error: why + (DEFAULT_BRIDGE ? ' Swipe and say the code.' : ' Tap to retry.') });
       return;
     }
     const target = codes.map(parsePayload).find(Boolean);
@@ -70,10 +134,14 @@ export default {
       this.setData({ state: 'error', error: codes.length ? 'Not a Hermes Glass code.' : 'No QR found. Move closer, tap again.' });
       return;
     }
-    this.setData({ state: 'redeeming' });
+    this.redeem(target);
+  },
+
+  async redeem(target) {
+    this.setData({ state: 'redeeming', error: '' });
     const res = await bridge.pair(target.url, target.code);
     if (!res.ok || !res.data || !res.data.token) {
-      this.setData({ state: 'error', error: res.status === 403 ? 'Code expired. Run pair again.' : 'Bridge unreachable. Glasses Wi-Fi off? Tailscale on?' });
+      this.setData({ state: 'error', error: res.status === 403 ? `Code ${target.code} expired or wrong. Ask Hermes for a new one.` : 'Bridge unreachable. Is Tailscale on the phone?' });
       return;
     }
     savePairing(target.url, res.data.token);
@@ -88,12 +156,16 @@ export default {
     <text class="hg-label">PAIR WITH HERMES</text>
     <view class="center">
       <camera class="cam"></camera>
-      <text class="hg-body" ink:if="{{state === 'scan'}}">Look at the QR on the Hermes host, then tap.</text>
-      <text class="hg-meta" ink:if="{{state === 'scan' && already}}">Already paired. Scanning again replaces it.</text>
-      <text class="hg-meta" ink:if="{{state === 'decoding'}}">Reading code…</text>
+      <text class="hg-body" ink:if="{{state === 'listening'}}">Say the 6-digit code</text>
+      <text class="hg-display" ink:if="{{state === 'listening' && heard}}">{{heard}}</text>
+      <text class="hg-meta" ink:if="{{state === 'listening'}}">or look at the QR and tap</text>
+      <text class="hg-body" ink:if="{{state === 'scan'}}">Look at the QR, then tap.</text>
+      <text class="hg-meta" ink:if="{{(state === 'scan' || state === 'listening') && already}}">Already paired. Pairing again replaces it.</text>
+      <text class="hg-meta" ink:if="{{state === 'decoding'}}">Reading QR… (up to 20 s)</text>
       <text class="hg-meta" ink:if="{{state === 'redeeming'}}">Talking to the bridge…</text>
       <text class="hg-display" ink:if="{{state === 'done'}}">Paired</text>
       <text class="hg-error" ink:if="{{state === 'error'}}">{{error}}</text>
+      <text class="hg-meta">{{version}}</text>
     </view>
   </view>
 </page>
@@ -116,11 +188,5 @@ export default {
   align-items: center;
   justify-content: center;
   gap: 10px;
-}
-.frame {
-  width: 120px;
-  height: 120px;
-  border: 1px dashed rgba(64, 255, 94, 0.72);
-  border-radius: 2px;
 }
 </style>

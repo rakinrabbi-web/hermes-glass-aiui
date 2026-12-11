@@ -11,6 +11,7 @@ import { bridge, pairing, errorLine, ago } from '../../lib/bridge.js';
 import { reportPlaceOnce } from '../../lib/place.js';
 
 const REFRESH_MS = 60 * 1000;
+const ACTIONS = ['goAsk', 'goLook', 'goFind', 'goCards'];
 
 export default {
   data: {
@@ -24,6 +25,7 @@ export default {
     dueLine: '',
     cardCount: 0,
     note: '',
+    sel: 0, // focused action: temple/ring swipe moves it, tap opens it
   },
 
   onLoad() {
@@ -81,6 +83,23 @@ export default {
     });
   },
 
+  // Temple touchpad and ring arrive as key events; <button> focus isn't reachable by them,
+  // so the home screen keeps its own selection (pattern from hermes-bot's menus).
+  onKeyDown(event) {
+    if (this.data.state === 'unpaired') {
+      if (event.code === 'Enter') this.goPair();
+      return;
+    }
+    const n = ACTIONS.length;
+    if (event.code === 'ArrowDown' || event.code === 'ArrowRight') this.setData({ sel: (this.data.sel + 1) % n });
+    else if (event.code === 'ArrowUp' || event.code === 'ArrowLeft') this.setData({ sel: (this.data.sel + n - 1) % n });
+    else if (event.code === 'Enter') this[ACTIONS[this.data.sel]]();
+  },
+
+  onKeyUp(event) {
+    if (['Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
+  },
+
   goAsk() {
     wx.navigateTo({ url: '/pages/voice/index' });
   },
@@ -136,11 +155,12 @@ export default {
       </view>
       <text class="hg-error" ink:if="{{note}}">{{note}}</text>
       <view class="actions">
-        <button class="hg-btn" bindtap="goAsk">ASK</button>
-        <button class="hg-btn" bindtap="goLook">LOOK</button>
-        <button class="hg-btn" bindtap="goFind">FIND</button>
-        <button class="hg-btn" bindtap="goCards">CARDS {{cardCount}}</button>
+        <button class="{{sel === 0 ? 'hg-btn on' : 'hg-btn'}}" bindtap="goAsk">ASK</button>
+        <button class="{{sel === 1 ? 'hg-btn on' : 'hg-btn'}}" bindtap="goLook">LOOK</button>
+        <button class="{{sel === 2 ? 'hg-btn on' : 'hg-btn'}}" bindtap="goFind">FIND</button>
+        <button class="{{sel === 3 ? 'hg-btn on' : 'hg-btn'}}" bindtap="goCards">CARDS {{cardCount}}</button>
       </view>
+      <text class="hg-meta">swipe to choose · tap to open · v1.0.8</text>
     </view>
   </view>
 </page>
@@ -203,6 +223,11 @@ export default {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.on {
+  border-color: #40ff5e;
+  background-color: rgba(64, 255, 94, 0.16);
+  color: #40ff5e;
 }
 .actions {
   display: flex;
